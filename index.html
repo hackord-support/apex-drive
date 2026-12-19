@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AR Apex Drive" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#070a12" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <title>AR Apex Drive — Real-World AR Car Simulator</title>
+  </head>
+  <body>
+    <!-- Live rear-camera backdrop for Universal Camera AR mode -->
+    <video id="camera-feed" autoplay playsinline muted></video>
+
+    <!-- Main Three.js WebGL / WebXR mount -->
+    <div id="ar-canvas-container"></div>
+
+    <!-- DOM Overlay container (used both in WebXR dom-overlay and normal mode) -->
+    <div id="hud-overlay">
+      <!-- Top Minimal Bar -->
+      <header class="hud-top">
+        <div class="hud-top-left">
+          <div class="hud-left-row">
+            <button id="btn-back-home" class="hud-icon-btn" type="button" aria-label="Back to Home" title="Back to Home">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+
+            <button id="btn-rescan" class="hud-pill status-pill" type="button" title="Tap to re-anchor car on detected surface">
+              <span class="status-dot" id="surface-dot"></span>
+              <span id="surface-label">READY</span>
+            </button>
+          </div>
+          <!-- Top-left multiplayer join/leave toast ONLY -->
+          <div id="mp-toast-container" class="mp-toast-container" aria-live="polite"></div>
+        </div>
+
+        <div class="hud-telemetry" aria-live="polite">
+          <span id="gear-indicator" class="gear-badge gear-d">D</span>
+          <div class="speed-readout">
+            <span id="speed-value">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+
+        <div class="hud-top-actions">
+          <button id="btn-steer-mode" class="hud-pill hud-steer-toggle" type="button" aria-label="Switch steering control mode">
+            <span id="steer-mode-label">WHEEL</span>
+          </button>
+
+          <!-- Single vertical column: Sound -> Horn -> Lights -->
+          <div class="hud-right-column">
+            <button id="btn-audio" class="hud-icon-btn" type="button" aria-label="Toggle Engine Audio" title="Sound">
+              <svg id="icon-audio-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg id="icon-audio-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+
+            <button id="btn-horn" class="hud-icon-btn hud-aux-icon" type="button" aria-label="Horn" title="Horn">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="5" cy="12" r="2.8" />
+                <path d="M7.4 10.5h3.8c3.2 0 6-2.1 8.4-4.7" />
+                <path d="M7.4 13.5h3.8c3.2 0 6 2.1 8.4 4.7" />
+                <ellipse cx="19.6" cy="12" rx="1.7" ry="6.2" />
+              </svg>
+            </button>
+
+            <button id="btn-headlights" class="hud-icon-btn hud-aux-icon" type="button" aria-pressed="false" aria-label="Toggle Headlights" title="Headlights">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 6H6a4 4 0 0 0-4 4v4a4 4 0 0 0 4 4h3a4 4 0 0 0 4-4v-4a4 4 0 0 0-4-4z" />
+                <line x1="16" y1="8" x2="22" y2="6" />
+                <line x1="16" y1="12" x2="22" y2="12" />
+                <line x1="16" y1="16" x2="22" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Surface Scan Hint Banner (auto-hides once anchored) -->
+      <div id="scan-hint" class="scan-hint hidden">
+        Move phone slowly over a flat floor or table — tap screen to place &amp; drive
+      </div>
+
+      <!-- Bottom Controls -->
+      <footer class="hud-bottom">
+        <!-- Bottom-Left: Arrow Controls (default) or Steering Wheel -->
+        <div class="steering-zone" id="steering-zone">
+          <div class="arrow-controls" id="arrow-controls">
+            <button id="btn-steer-left" class="arrow-btn" type="button" aria-label="Steer Left">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+            <button id="btn-steer-right" class="arrow-btn" type="button" aria-label="Steer Right">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="steering-wheel hidden" id="steering-wheel" role="slider" aria-label="Steering Wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+            <svg viewBox="0 0 120 120" width="124" height="124">
+              <circle cx="60" cy="60" r="50" fill="rgba(12, 16, 24, 0.45)" stroke="#d1d5db" stroke-width="9" />
+              <path d="M 54 10 A 50 50 0 0 1 66 10" fill="none" stroke="#ef4444" stroke-width="9" stroke-linecap="butt" />
+              <path d="M 14 55 L 44 58 L 44 66 L 14 67 Z" fill="#9ca3af" />
+              <path d="M 106 55 L 76 58 L 76 66 L 106 67 Z" fill="#9ca3af" />
+              <path d="M 54 74 L 66 74 L 64 106 L 56 106 Z" fill="#9ca3af" />
+              <circle cx="60" cy="60" r="18" fill="#181c24" stroke="#f97316" stroke-width="2.5" />
+              <polygon points="60,51 67,64 53,64" fill="#f97316" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Bottom-Right: Brake + Accelerator Pedals -->
+        <div class="pedals-zone">
+          <div class="pedal-pair">
+            <button id="btn-brake" class="pedal-btn brake-pedal" type="button" aria-label="Brake">
+              <div class="pedal-treads">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="pedal-label">BRAKE</span>
+            </button>
+
+            <button id="btn-accel" class="pedal-btn accel-pedal" type="button" aria-label="Accelerator">
+              <div class="pedal-treads">
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <span class="pedal-label">GAS</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <!-- Launch Overlay -->
+      <div id="launch-screen" class="launch-screen">
+        <div class="launch-card" id="launch-home-card">
+          <h1>APEX DRIVE</h1>
+
+          <button id="btn-start-ar" class="launch-cta" type="button">
+            START CAMERA
+          </button>
+
+          <button id="btn-open-mp" class="launch-mp" type="button">
+            PLAY MULTIPLAYER (SAME WI-FI)
+          </button>
+
+          <button id="btn-install-app" class="launch-install hidden" type="button">
+            DOWNLOAD / INSTALL APP
+          </button>
+
+          <p id="ar-status-msg" class="launch-note"></p>
+        </div>
+
+        <!-- Same-Wi-Fi Multiplayer Lobby Card -->
+        <div class="launch-card hidden" id="launch-mp-card">
+          <div class="launch-badge">SAME WI-FI MULTIPLAYER</div>
+          <h1>JOIN WI-FI ROOM</h1>
+
+          <div class="mp-form">
+            <label class="mp-field">
+              <span>Player Name</span>
+              <input id="mp-name-input" type="text" maxlength="18" placeholder="Driver" autocomplete="off" />
+            </label>
+
+            <label class="mp-field">
+              <span>Room Code</span>
+              <input id="mp-room-input" type="text" maxlength="12" value="AR1" autocomplete="off" />
+            </label>
+          </div>
+
+          <!-- Auto-discovered Same-Wi-Fi Host / Room Selector (replaces manual IP field) -->
+          <div class="mp-wifi-section">
+            <div class="mp-wifi-header">
+              <span>Connected Wi-Fi Hosts</span>
+              <button id="btn-scan-wifi" class="mp-scan-btn" type="button">Scan</button>
+            </div>
+            <div id="mp-wifi-list" class="mp-wifi-list" role="radiogroup" aria-label="Available Wi-Fi Hosts">
+              <div class="mp-wifi-empty">Scanning your Wi-Fi...</div>
+            </div>
+          </div>
+
+          <div class="mp-vehicle-section">
+            <span class="mp-vehicle-title">Choose Vehicle</span>
+            <div id="mp-vehicle-picker" class="mp-vehicle-picker" role="radiogroup" aria-label="Choose Vehicle"></div>
+          </div>
+
+          <button id="btn-join-mp" class="launch-cta" type="button">
+            JOIN &amp; START AR
+          </button>
+
+          <button id="btn-back-mp" class="launch-secondary" type="button">
+            BACK
+          </button>
+
+          <p id="mp-error-msg" class="launch-note"></p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

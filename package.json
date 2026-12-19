@@ -1,0 +1,25 @@
+{
+  "name": "ar-car-simulator",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Real-time Mobile Augmented Reality Car Driving Simulator with WebXR + Computer Vision Surface Analysis",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host",
+    "mp-server": "node server/multiplayer-server.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.175.0",
+    "@vitejs/plugin-basic-ssl": "^1.2.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  }
+}
